@@ -8,9 +8,18 @@ from moodle_cli.ui.console import console
 from rich.table import Table
 
 
+REASON_NEW = "New file"
+REASON_MISSING = "Deleted locally"
+REASON_UPDATED = "Updated on site"
+REASON_SIZE = "Size mismatch"
+REASON_FORCED = "Forced redownload"
+REDOWNLOAD_REASONS = frozenset({REASON_MISSING, REASON_UPDATED, REASON_SIZE, REASON_FORCED})
+
+
 def inspect_updates(
     config: Config,
     course_filter: Optional[List[int]] = None,
+    force: bool = False,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
     client = MoodleClient(config)
     state = StateManager(config.state_file)
@@ -43,6 +52,8 @@ def inspect_updates(
 
                 if not state.is_module_seen(course_id, mod_id):
                     new_modules.append({
+                        "course_id": course_id,
+                        "module_id": mod_id,
                         "course": course_name,
                         "section": sec_name,
                         "name": mod_name,
@@ -67,16 +78,19 @@ def inspect_updates(
 
                     if not record:
                         needs_download = True
-                        reason = "New file"
+                        reason = REASON_NEW
                     elif not file_on_disk:
                         needs_download = True
-                        reason = "Deleted locally"
+                        reason = REASON_MISSING
                     elif timemodified and record.get("timemodified", 0) < timemodified:
                         needs_download = True
-                        reason = "Updated on site"
+                        reason = REASON_UPDATED
                     elif fsize and record.get("filesize", 0) != fsize:
                         needs_download = True
-                        reason = "Size mismatch"
+                        reason = REASON_SIZE
+                    elif force:
+                        needs_download = True
+                        reason = REASON_FORCED
 
                     if needs_download:
                         pending_downloads.append({
@@ -97,7 +111,7 @@ def inspect_updates(
     return pending_downloads, new_modules, synced_count
 
 
-def check_updates(config: Config, course_filter: Optional[List[int]] = None) -> None:
+def check_updates(config: Config, course_filter: Optional[List[int]] = None) -> bool:
     try:
         with console.status("[bold cyan]Checking for updates...[/bold cyan]"):
             pending, new_mods, synced = inspect_updates(config, course_filter)
@@ -105,7 +119,7 @@ def check_updates(config: Config, course_filter: Optional[List[int]] = None) -> 
         if not pending and not new_mods:
             console.print("[green]All courses are up to date.[/green]")
             console.print(f"[dim]{synced} files verified.[/dim]")
-            return
+            return True
 
         if pending:
             table = Table(title=f"Pending Downloads ({len(pending)})", header_style="bold yellow")
@@ -130,5 +144,8 @@ def check_updates(config: Config, course_filter: Optional[List[int]] = None) -> 
 
             console.print(table)
 
+        return True
+
     except MoodleError as e:
         console.print(f"[red]Check failed: {e}[/red]")
+        return False
