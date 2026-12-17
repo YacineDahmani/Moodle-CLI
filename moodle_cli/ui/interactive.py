@@ -10,12 +10,12 @@ from moodle_cli.commands.courses import get_courses, view_course_contents
 from moodle_cli.commands.check import check_updates
 from moodle_cli.commands.sync import run_sync, download_file_items
 from moodle_cli.core.state import StateManager
-from moodle_cli.ui.console import console, print_banner
+from moodle_cli.ui.console import console, print_banner, format_size
 
 
 MENU_STYLE = questionary.Style([
     ("qmark", "fg:#00d7ff bold"),
-    ("question", "bold fg:#ffffff"),
+    ("question", "bold"),
     ("answer", "fg:#00ff87 bold"),
     ("pointer", "fg:#00d7ff bold"),
     ("highlighted", "fg:#00d7ff bold"),
@@ -61,14 +61,6 @@ def extract_course_files(course_id: int, course_name: str, contents: List[Dict[s
     return files
 
 
-def format_size(size_bytes: int) -> str:
-    if not size_bytes:
-        return ""
-    if size_bytes < 1024 * 1024:
-        return f"{size_bytes / 1024:.1f} KB"
-    return f"{size_bytes / (1024 * 1024):.1f} MB"
-
-
 def course_file_manager(config: Config, course_id: int, course_name: str) -> None:
     client = MoodleClient(config)
     try:
@@ -89,6 +81,7 @@ def course_file_manager(config: Config, course_id: int, course_name: str) -> Non
         action = questionary.select(
             "Course action:",
             choices=[
+                questionary.Choice("Download new files only     (sync un-downloaded files)", value="new"),
                 questionary.Choice("Select files to download   (multi-select checklist)", value="multi"),
                 questionary.Choice("Download a single file      (choose one file)", value="single"),
                 questionary.Choice("Download entire course      (sync all course materials)", value="all"),
@@ -101,7 +94,14 @@ def course_file_manager(config: Config, course_id: int, course_name: str) -> Non
         if action in (None, "back"):
             break
 
-        if action == "multi":
+        if action == "new":
+            new_files = [f for f in files if not f["is_downloaded"]]
+            if not new_files:
+                console.print("[green]All files in this course are already downloaded.[/green]")
+                continue
+            download_file_items(config, new_files)
+
+        elif action == "multi":
             if not files:
                 console.print("[yellow]No files in this course.[/yellow]")
                 continue
@@ -147,7 +147,7 @@ def course_file_manager(config: Config, course_id: int, course_name: str) -> Non
             run_sync(config, course_filter=[course_id])
 
         elif action == "tree":
-            view_course_contents(config, course_id)
+            view_course_contents(config, course_id, course_name=course_name)
 
 
 def browse_courses_menu(config: Config) -> None:
@@ -156,6 +156,16 @@ def browse_courses_menu(config: Config) -> None:
             courses = get_courses(config)
         except MoodleError as e:
             console.print(f"[red]Error loading courses: {e}[/red]")
+            retry = questionary.select(
+                "Action:",
+                choices=[
+                    questionary.Choice("Retry", value="retry"),
+                    questionary.Choice("Back to main menu", value="back"),
+                ],
+                style=MENU_STYLE,
+            ).ask()
+            if retry == "retry":
+                continue
             return
 
         if not courses:

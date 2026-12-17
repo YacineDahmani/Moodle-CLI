@@ -50,6 +50,18 @@ def print_banner(config: Optional[Any] = None) -> None:
     console.print()
 
 
+def format_size(size_bytes: int) -> str:
+    if not size_bytes or size_bytes < 0:
+        return ""
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    if size_bytes < 1024 * 1024 * 1024:
+        return f"{size_bytes / (1024 * 1024):.1f} MB"
+    return f"{size_bytes / (1024 * 1024 * 1024):.2f} GB"
+
+
 def display_courses_table(courses: List[Dict[str, Any]], title: str = "Enrolled Courses") -> None:
     if not courses:
         console.print("[yellow]No courses found.[/yellow]")
@@ -57,7 +69,7 @@ def display_courses_table(courses: List[Dict[str, Any]], title: str = "Enrolled 
 
     table = Table(title=title, show_header=True, header_style="bold magenta")
     table.add_column("ID", style="cyan", width=8, justify="right")
-    table.add_column("Short Name", style="green", width=18)
+    table.add_column("Short Name", style="green", width=18, no_wrap=True, overflow="ellipsis")
     table.add_column("Full Name", style="white")
 
     for c in courses:
@@ -93,8 +105,8 @@ def display_course_tree(course_name: str, sections: List[Dict[str, Any]]) -> Non
                     if item.get("type") == "file":
                         fname = item.get("filename", "file")
                         fsize = item.get("filesize", 0)
-                        size_kb = f"{fsize / 1024:.1f} KB" if fsize else ""
-                        size_str = f" [dim]({size_kb})[/dim]" if size_kb else ""
+                        size_label = format_size(fsize)
+                        size_str = f" [dim]({size_label})[/dim]" if size_label else ""
                         mod_node.add(f"[white]{fname}[/white]{size_str}")
                     else:
                         mod_node.add(f"[dim]{item.get('filename', 'item')}[/dim]")
@@ -104,7 +116,12 @@ def display_course_tree(course_name: str, sections: List[Dict[str, Any]]) -> Non
     console.print(root)
 
 
-def display_sync_summary(downloaded: List[str], redownloaded: List[str], skipped: int) -> None:
+def display_sync_summary(
+    downloaded: List[str],
+    redownloaded: List[str],
+    skipped: int,
+    failed: Optional[List[str]] = None,
+) -> None:
     table = Table(title="Summary", show_header=True, header_style="bold blue")
     table.add_column("Status", style="cyan")
     table.add_column("Files", justify="right")
@@ -112,5 +129,9 @@ def display_sync_summary(downloaded: List[str], redownloaded: List[str], skipped
     table.add_row("Downloaded", f"[green]{len(downloaded)}[/green]")
     table.add_row("Re-downloaded", f"[yellow]{len(redownloaded)}[/yellow]")
     table.add_row("Up-to-date", f"[dim]{skipped}[/dim]")
+    if failed:
+        table.add_row("Failed", f"[red]{len(failed)}[/red]")
 
     console.print(table)
+    if failed:
+        console.print(f"[red]Failed files: {', '.join(failed)}[/red]")
