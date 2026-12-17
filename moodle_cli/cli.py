@@ -15,7 +15,10 @@ from moodle_cli.ui.interactive import start_interactive_session
 def cli(ctx: click.Context, config_file: str) -> None:
     """Moodle resource sync and inspection tool."""
     ctx.ensure_object(dict)
-    cfg = Config._from_file(config_file) if config_file else Config.load()
+    try:
+        cfg = Config._from_file(config_file) if config_file else Config.load()
+    except (FileNotFoundError, ValueError) as e:
+        raise click.ClickException(str(e))
     ctx.obj["config"] = cfg
 
     if ctx.invoked_subcommand is None:
@@ -30,7 +33,8 @@ def cli(ctx: click.Context, config_file: str) -> None:
 def sync_cmd(ctx: click.Context, courses: tuple, dry_run: bool, force: bool) -> None:
     """Download new and modified course files."""
     cfg: Config = ctx.obj["config"]
-    run_sync(cfg, course_filter=list(courses) if courses else None, dry_run=dry_run, force=force)
+    if not run_sync(cfg, course_filter=list(courses) if courses else None, dry_run=dry_run, force=force):
+        ctx.exit(1)
 
 
 @cli.command("check")
@@ -39,7 +43,8 @@ def sync_cmd(ctx: click.Context, courses: tuple, dry_run: bool, force: bool) -> 
 def check_cmd(ctx: click.Context, courses: tuple) -> None:
     """Check for new or modified content."""
     cfg: Config = ctx.obj["config"]
-    check_updates(cfg, course_filter=list(courses) if courses else None)
+    if not check_updates(cfg, course_filter=list(courses) if courses else None):
+        ctx.exit(1)
 
 
 @cli.command("courses")
@@ -48,7 +53,8 @@ def check_cmd(ctx: click.Context, courses: tuple) -> None:
 def courses_cmd(ctx: click.Context, json_output: bool) -> None:
     """List enrolled courses."""
     cfg: Config = ctx.obj["config"]
-    list_courses(cfg, json_output=json_output)
+    if not list_courses(cfg, json_output=json_output):
+        ctx.exit(1)
 
 
 @cli.command("tree")
@@ -57,7 +63,8 @@ def courses_cmd(ctx: click.Context, json_output: bool) -> None:
 def tree_cmd(ctx: click.Context, course_id: int) -> None:
     """Display course sections and files as a tree."""
     cfg: Config = ctx.obj["config"]
-    view_course_contents(cfg, course_id)
+    if not view_course_contents(cfg, course_id):
+        ctx.exit(1)
 
 
 @cli.command("auth")
@@ -76,7 +83,8 @@ def auth_cmd(ctx: click.Context, setup: bool, status: bool, reset: bool, show: b
     elif show:
         show_config(cfg)
     else:
-        run_auth_status(cfg)
+        if not run_auth_status(cfg):
+            ctx.exit(1)
 
 
 @cli.command("config")

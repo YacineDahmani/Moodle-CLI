@@ -86,6 +86,8 @@ def run_auth_setup(config: Config, global_config: bool = True) -> bool:
             "Download directory:",
             default=config.download_dir or "moodle_downloads",
         ).ask()
+        if download_dir is None:
+            return False
 
         config.url = url.strip().rstrip("/")
         config.username = username.strip()
