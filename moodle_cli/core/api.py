@@ -85,15 +85,21 @@ class MoodleClient:
         except ValueError:
             raise MoodleError(f"Invalid JSON returned from API call: {function_name}")
 
-        if isinstance(data, dict):
-            if "exception" in data or "errorcode" in data:
-                if data.get("errorcode") in ("invalidtoken", "accessexception"):
-                    self.token = ""
-                    if self.config.username and self.config.password:
-                        self.authenticate()
-                        query_params["wstoken"] = self.token
+        if isinstance(data, dict) and ("exception" in data or "errorcode" in data):
+            if data.get("errorcode") in ("invalidtoken", "accessexception"):
+                self.token = ""
+                if self.config.username and self.config.password:
+                    self.authenticate()
+                    query_params["wstoken"] = self.token
+                    try:
                         retry_resp = self.session.get(url, params=query_params, timeout=30)
-                        return retry_resp.json()
+                        data = retry_resp.json()
+                    except requests.RequestException as e:
+                        raise MoodleError(f"API connection error for {function_name}: {e}")
+                    except ValueError:
+                        raise MoodleError(f"Invalid JSON returned from API call: {function_name}")
+
+            if isinstance(data, dict) and ("exception" in data or "errorcode" in data):
                 raise MoodleAPIError(data.get("message", "API Error"), errorcode=data.get("errorcode"))
 
         return data

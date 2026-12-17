@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Union
 
 
 DEFAULT_CONFIG_DIR = Path.home() / ".config" / "moodle-cli"
@@ -41,20 +41,27 @@ class Config:
         return cls()
 
     @classmethod
-    def _from_file(cls, path: Path) -> "Config":
+    def _from_file(cls, path: Union[str, Path]) -> "Config":
+        path = Path(path)
+        if not path.exists():
+            raise FileNotFoundError(f"Config file not found: {path}")
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return cls(
-                url=data.get("url", ""),
-                username=data.get("username", ""),
-                password=data.get("password", ""),
-                token=data.get("token", ""),
-                download_dir=data.get("download_dir", "moodle_downloads"),
-                state_file=data.get("state_file", "last_check.json"),
-            )
-        except Exception:
-            return cls()
+        except (OSError, json.JSONDecodeError) as e:
+            raise ValueError(f"Failed to parse config file {path}: {e}") from e
+
+        if not isinstance(data, dict):
+            raise ValueError(f"Invalid config format in {path}: expected JSON object")
+
+        return cls(
+            url=data.get("url", ""),
+            username=data.get("username", ""),
+            password=data.get("password", ""),
+            token=data.get("token", ""),
+            download_dir=data.get("download_dir", "moodle_downloads"),
+            state_file=data.get("state_file", "last_check.json"),
+        )
 
     @classmethod
     def _from_legacy_py(cls) -> Optional["Config"]:
@@ -78,15 +85,7 @@ class Config:
                 elif line.startswith("STATE_FILE") and "=" in line:
                     state_f = line.split("=", 1)[1].strip().strip("\"'")
 
-            if url and not url.startswith("https://elearning.university-site.edu"):
-                return cls(
-                    url=url,
-                    username=user,
-                    password=pwd,
-                    download_dir=dl_dir,
-                    state_file=state_f,
-                )
-            elif url:
+            if url:
                 return cls(
                     url=url,
                     username=user,

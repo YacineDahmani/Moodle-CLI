@@ -10,13 +10,19 @@ class StateManager:
         self.data: Dict[str, Any] = self._load()
 
     def _load(self) -> Dict[str, Any]:
-        if self.state_path.exists():
+        if not self.state_path.exists():
+            return {}
+        try:
+            with open(self.state_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            backup = self.state_path.with_suffix(".corrupt.json")
             try:
-                with open(self.state_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                return {}
-        return {}
+                os.replace(self.state_path, backup)
+            except OSError:
+                pass
+            return {}
 
     def save(self) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
